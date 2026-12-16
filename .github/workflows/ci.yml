@@ -48,5 +48,5 @@ jobs:
           $f = @(foreach ($d in "m365", "tools") { Invoke-ScriptAnalyzer -Path $d -Recurse -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseShouldProcessForStateChangingFunctions, PSAvoidGlobalVars, PSUseApprovedVerbs, PSUseSingularNouns, PSReviewUnusedParameter, PSAvoidOverwritingBuiltInCmdlets })
           $f | Format-Table ScriptName, Line, RuleName, Message -AutoSize -Wrap
           if ($f.Count) { throw "$($f.Count) findings" }
-      - name: Generated scripts: parse, analyzer, harness (dry run / rehearsal / live), undo
+      - name: "Generated scripts - parse, analyzer, harness (dry run, rehearsal, live), undo"
         run: npm run check:ps
