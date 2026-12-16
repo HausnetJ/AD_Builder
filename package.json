@@ -1,0 +1,16 @@
+{
+  "name": "ad-migration-builder",
+  "version": "4.0.0",
+  "private": true,
+  "description": "Builds dry-run-first PowerShell scripts that move a workgroup office to Active Directory with Group Policy and optional Microsoft 365 sync.",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test test/*.test.js",
+    "test:page": "node test/page/run-all.js",
+    "check:ps": "pwsh -NoProfile -File tools/check-ps.ps1",
+    "check:dist": "node build.js && git diff --exit-code -- dist/index.html",
+    "all": "npm run build && npm test && npm run test:page && npm run check:ps"
+  },
+  "engines": { "node": ">=20" },
+  "devDependencies": { "jsdom": "24.1.3" }
+}

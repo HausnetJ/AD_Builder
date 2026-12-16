@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AD migration script builder</title>
+<meta name="claude:search" content="A tool that turns a client's settings and their users, departments, roles, file shares, PCs, printers and service accounts into numbered PowerShell scripts for moving a workgroup office to Active Directory. Paste CSVs or upload the project workbook, switch optional features on or off, check the data, preview and download the scripts, and drop the run logs back in to track progress per client. Like a script generator or migration runbook builder for AD DS, Group Policy, file shares and Microsoft 365 sync with Entra Connect or Cloud Sync, including shared and federated tenants.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f3eeea);--mute:light-dark(#5d5d5d,#a8a19c);--line:light-dark(#e3e3e3,#2e2623);--soft:light-dark(#f4f4f2,#1c1613);--acc:light-dark(#ff4a1c,#ff6a40);--accInk:#fff;--warn:light-dark(#9a5b00,#f0b45a);--err:light-dark(#c81e00,#ff7a5c);--ok:light-dark(#1d6b3a,#6fd39a);--code:light-dark(#f7f7f5,#0b0807)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:6px}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,.btn{font:600 15px/1 "Instrument Sans",system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{font:16px/1.4 "Instrument Sans",system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:6px;padding:9px 10px;width:100%}
+textarea{font:13px/1.5 ui-monospace,Consolas,monospace;min-height:150px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mute)}
+.note{font-size:14px;color:var(--mute)}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--ink);color:var(--bg)}
+header h1{font-size:clamp(34px,5vw,52px);max-width:16ch}
+header p{max-width:62ch;margin:12px 0 0;opacity:.85}
+.top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;background:color-mix(in srgb,var(--bg) 25%,transparent);border-radius:8px;overflow:hidden}
+.stats div{background:var(--ink);padding:12px 14px}
+.stats b{display:block;font:800 clamp(28px,4vw,44px)/1 "Sofia Sans Condensed",sans-serif}
+.stats span{font-size:13px;opacity:.8}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+header button{border-color:var(--bg);color:var(--bg)}
+.clientBar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:22px}
+.clientBar label{color:inherit;opacity:.85;font-size:15px}
+.clientBar select{width:auto;min-width:220px;min-height:44px;background:var(--ink);color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+header button.pri{color:#fff}
+#status{margin-top:12px;font-size:14px}
+#status.bad{color:var(--acc)}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>AD migration script builder</h1>
+        <p>Fill in the client's settings, paste the tabs from the project sheet, fix what the check finds, then download numbered PowerShell scripts. Every script runs as a dry run unless you add <b>-Execute</b>.</p>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="clientBar">
+      <label for="clientSel">Client</label>
+      <select id="clientSel"></select>
+      <button id="newClientBtn" type="button">New client</button>
+      <button id="delClientBtn" type="button">Delete client</button>
+    </div>
+    <div class="acts">
+      <button class="pri" id="zipBtn" type="button">Download scripts (.zip)</button>
+      <button id="sampleBtn" type="button">Load sample data</button>
+      <button id="exportBtn" type="button">Save project (.json)</button>
+      <label class="btn" for="importFile" style="color:inherit;border-color:currentColor">Open project<input id="importFile" type="file" accept=".json,application/json" hidden></label>
+      <button id="clearBtn" type="button">Clear</button>
+    </div>
+    <div id="status" role="status"></div>
+  </div>
+</header>
+
+<style>
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .scroll{display:flex;gap:4px;padding:6px max(4vw,16px);max-width:1240px;margin:0 auto}
+nav a{flex:none;padding:10px 12px;color:var(--ink);text-decoration:none;font-weight:600;border-radius:6px;font-size:15px}
+nav a:hover{background:var(--soft)}
+nav a i{font-style:normal;color:var(--acc);margin-left:4px}
+</style>
+<nav><div class="scroll"><a href="#settings">Settings</a><a href="#data">Data</a><a href="#check">Check<i id="navIssues"></i></a><a href="#scripts">Scripts</a><a href="#progress">Progress<i id="navProgress"></i></a></div></nav>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px 18px}
+.grid .wide{grid-column:1/-1}
+.grid .wide textarea{width:100%;min-height:5.5em;font-family:var(--mono,ui-monospace,monospace);font-size:13px}
+fieldset{border:0;border-top:2px solid var(--ink);margin:22px 0 0;padding:14px 0 0}
+legend{font-weight:600;padding-right:10px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;color:var(--ink);font-size:16px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+fieldset.opt{border-top-color:var(--acc)}
+[hidden]{display:none!important}
+.setHead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.viewSw{display:flex;gap:0;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden}
+.viewSw button{border:0;border-radius:0;min-height:44px}
+.viewSw button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.stdBar{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--soft);display:grid;gap:10px}
+.stdRow{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.stdRow label{margin:0}
+.stdRow select{width:auto;min-width:220px}
+.stdRow input[type=text]{width:auto;min-width:240px;flex:0 1 320px}
+#stdInfo{margin:0}
+#stdInfo b{color:var(--ink)}
+.drift>label,.drift .chk{color:var(--warn)}
+.tabs button.driftTab{border-color:var(--warn);box-shadow:inset 0 -3px 0 var(--warn)}
+.drift input,.drift select,.drift textarea{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
+.stdVal{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:4px}
+.stdVal button{min-height:32px;padding:2px 10px;font-size:13px}
+.help{display:block;font-size:13px;color:var(--mute);margin-top:4px;line-height:1.35}
+.wzPills{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 4px;padding:0;list-style:none;counter-reset:wz}
+.wzPills button{border-width:1.5px;gap:8px}
+.wzPills button[aria-current=step]{background:var(--ink);color:var(--bg)}
+.wzPills .bad{color:var(--err);font-weight:700}
+.wzPills button[aria-current=step] .bad{color:#ffb4a8}
+.wzPills .ok{color:var(--ok);font-weight:700}
+.wzIntro{max-width:70ch;margin:14px 0 0}
+.wzNav{display:flex;gap:10px;justify-content:space-between;margin-top:22px;flex-wrap:wrap}
+.wzIssues{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:4px}
+.wzIssues li{padding:8px 12px;border-radius:6px;background:var(--soft);font-size:14px}
+.wzIssues .error{border-left:4px solid var(--err)}
+.wzIssues .warn{border-left:4px solid var(--warn)}
+.wzTable{margin-top:14px;max-width:640px}
+.wzTable td,.wzTable th{white-space:normal}
+.wzActs{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+</style>
+<section class="band" id="settings">
+  <div class="wrap">
+    <div class="setHead">
+      <h2>Client settings</h2>
+      <div class="viewSw" role="group" aria-label="Settings view">
+        <button type="button" id="viewGuided" aria-pressed="false">Guided setup</button>
+        <button type="button" id="viewAll" aria-pressed="true">All settings</button>
+      </div>
+    </div>
+    <p class="note">Saved only in this browser. No passwords go here: scripts ask for them when they run.</p>
+    <div class="stdBar">
+      <div class="stdRow">
+        <label for="stdSel">Group standard</label>
+        <select id="stdSel"></select>
+        <button type="button" id="stdApply">Apply to this client</button>
+        <button type="button" id="stdExport">Export standard</button>
+        <label class="btn" for="stdImport">Import standard<input id="stdImport" type="file" accept=".json,application/json" hidden></label>
+        <button type="button" id="stdDelete">Remove from this browser</button>
+      </div>
+      <div class="stdRow">
+        <label for="stdName">Save this client's group settings and templates as</label>
+        <input id="stdName" type="text" spellcheck="false" placeholder="Group standard name">
+        <button type="button" id="stdSave">Save as group standard</button>
+      </div>
+      <div id="stdInfo" class="note" role="status"></div>
+    </div>
+    <form id="setForm" autocomplete="off"></form>
+  </div>
+</section>
+
+<style>
+#data{background:var(--soft)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0}
+.tabs button{border-width:1.5px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.tabs button small{font-weight:500;opacity:.75}
+.dataGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px}
+.prev{background:var(--bg);border:1px solid var(--line);border-radius:6px;max-height:330px;overflow:auto}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+th{position:sticky;top:0;background:var(--bg);font-weight:600}
+.tplRow{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:0 0 16px}
+.fileRow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+@media(max-width:760px){.dataGrid{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="data">
+  <div class="wrap">
+    <h2>Client data</h2>
+    <p class="note">Upload the whole project workbook (.xlsx): its Client Settings tab fills Settings and the other tabs fill these. Or start from the templates below, or paste each tab as CSV (or copied cells). Headers must be in the first row.</p>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div class="tplRow">
+      <button type="button" id="tplBtn">Download blank template</button>
+      <button type="button" id="dataCsvBtn">Download this tab as CSV</button>
+      <button type="button" id="tplZipBtn">All templates (.zip)</button>
+      <label class="btn" for="xlsxFile">Upload workbook (.xlsx)<input id="xlsxFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+      <label class="chk" for="tplExample"><input type="checkbox" id="tplExample">Include an example row</label>
+    </div>
+    <div class="dataGrid">
+      <div>
+        <label for="csvIn" id="csvLabel">CSV</label>
+        <textarea id="csvIn" spellcheck="false"></textarea>
+        <div class="fileRow"><label class="btn" for="csvFile">Choose CSV file<input id="csvFile" type="file" accept=".csv,.txt,text/csv" hidden></label><span class="note" id="csvInfo"></span></div>
+        <div class="fileRow" id="tenantUsersRow"><label class="btn" for="tenantUsersFile">Import tenant-users.csv<input id="tenantUsersFile" type="file" accept=".csv,text/csv" hidden></label><span class="note">From the M365 export: fills Cloud UPN, Cloud account and ImmutableId by email. Safe to run again.</span></div>
+      </div>
+      <div class="prev" id="preview"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.issues{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.issues li{display:grid;grid-template-columns:80px minmax(0,1fr);gap:12px;padding:10px 12px;border-radius:6px;background:var(--soft)}
+.issues li b{font-size:13px;text-transform:none}
+.issues .error b{color:var(--err)}
+.issues .warn b{color:var(--warn)}
+.issues .where{color:var(--mute);font-size:14px}
+.allgood{font-size:18px;color:var(--ok);font-weight:600;margin-top:10px}
+</style>
+<section class="band" id="check">
+  <div class="wrap">
+    <h2 id="checkTitle">Check</h2>
+    <p class="note">Errors block the download. Warnings are worth a look but don't stop you.</p>
+    <ul class="issues" id="issues"></ul>
+  </div>
+</section>
+
+<style>
+#scripts{border-top:2px solid var(--ink)}
+.flow{display:grid;grid-template-columns:minmax(260px,0.9fr) minmax(0,1.6fr);gap:18px;margin-top:16px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:4px;align-content:start}
+.steps button{width:100%;justify-content:flex-start;text-align:left;border:0;border-left:4px solid transparent;border-radius:0 6px 6px 0;background:var(--soft);padding:10px 12px;min-height:56px;font-weight:500;display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:center}
+.steps button[aria-current=true]{border-left-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--bg))}
+.steps .n{font:800 24px/1 "Sofia Sans Condensed",sans-serif;color:var(--acc)}
+.steps .t{display:block;font-weight:600;line-height:1.25}
+.steps .o{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.code{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--code);display:flex;flex-direction:column}
+.codeHead{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+.codeHead b{font-family:ui-monospace,Consolas,monospace;font-size:15px}
+.codeHead .note{display:block}
+.needs{padding:10px 12px 12px;border-bottom:1px solid var(--line);background:var(--bg);font-size:14px}
+.needs b{display:block;margin-bottom:4px}
+.needs ul{margin:0;padding-left:18px;columns:2 280px;column-gap:24px}
+.needs li{break-inside:avoid;margin-bottom:2px}
+.needs:empty{display:none}
+pre{margin:0;padding:14px;font:13px/1.55 ui-monospace,Consolas,monospace;max-height:640px;tab-size:2}
+pre .c{color:var(--mute)}
+pre .k{color:var(--acc);font-weight:600}
+@media(max-width:860px){.flow{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="scripts">
+  <div class="wrap">
+    <h2>Scripts in run order</h2>
+    <p class="note">Test the whole set on a lab VM first. Snapshot the server before each <b>-Execute</b>. Every run writes a log and an undo manifest to <b>.\logs</b>.</p>
+    <div class="flow">
+      <ol class="steps" id="steps"></ol>
+      <div class="code">
+        <div class="codeHead"><div><b id="codeName"></b><span class="note" id="codeDesc"></span></div><button id="copyBtn" type="button">Copy</button></div>
+        <div class="needs" id="needs"></div>
+        <pre id="codeOut"></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+#progress{background:var(--soft)}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0;background:var(--bg)}
+.drop.over{border-color:var(--acc)}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.pill{display:inline-block;padding:2px 10px;border-radius:12px;font-size:13px;font-weight:600;white-space:nowrap}
+.pill.ok{background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok)}
+.pill.bad{background:color-mix(in srgb,var(--err) 20%,transparent);color:var(--err)}
+.pill.wait{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn)}
+.pill.none{background:var(--line);color:var(--mute)}
+#runTable td{white-space:normal}
+</style>
+<section class="band" id="progress">
+  <div class="wrap">
+    <h2 id="progTitle">Progress</h2>
+    <p class="note">Every script run writes a <b>.summary.json</b> to its <b>logs</b> folder. Drop that folder (or the files) here to see where this client is up to. Runs are saved only in this browser.</p>
+    <div class="bar" aria-hidden="true"><i id="progBar" style="width:0"></i></div>
+    <div class="note" id="progNote"></div>
+    <div class="drop" id="drop">
+      <label class="btn" for="logFiles">Choose log files<input id="logFiles" type="file" accept=".json" multiple hidden></label>
+      <label class="btn" for="logDir">Choose logs folder<input id="logDir" type="file" webkitdirectory multiple hidden></label>
+      <button type="button" id="clearRuns">Clear runs</button>
+      <span class="note">or drop files here</span>
+    </div>
+    <div class="scroll"><table id="runTable"></table></div>
+  </div>
+</section>
+
+<script>/*ADGEN*/</script>
+<script>/*GENERATORS*/</script>
+<script>/*SAMPLE*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

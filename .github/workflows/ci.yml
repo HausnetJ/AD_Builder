@@ -1,0 +1,52 @@
+name: CI
+# Stages: lint & static analysis -> unit tests -> dependency audit -> build + dist check -> page tests -> PowerShell checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Syntax check
+        run: for f in src/*.js tools/*.js build.js test/*.js test/page/*.js; do node --check "$f"; done
+      - name: Unit tests
+        run: npm test
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+      - name: Build and check dist/index.html is up to date
+        run: npm run check:dist
+      - name: Page tests (jsdom)
+        run: npm run test:page
+      - name: No client data in the repo
+        run: |
+          if git ls-files | grep -Ei '\.(xlsx|xls)$|ad-project-|adgen-standard\.json$|overrides.*\.json$|tenant-.*\.csv$'; then
+            echo "Client data files must not be committed"; exit 1; fi
+  powershell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install PSScriptAnalyzer
+        shell: pwsh
+        run: Install-Module PSScriptAnalyzer -RequiredVersion 1.23.0 -Scope CurrentUser -Force
+      - name: Analyze the hand-written scripts
+        shell: pwsh
+        run: |
+          $f = @(foreach ($d in "m365", "tools") { Invoke-ScriptAnalyzer -Path $d -Recurse -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseShouldProcessForStateChangingFunctions, PSAvoidGlobalVars, PSUseApprovedVerbs, PSUseSingularNouns, PSReviewUnusedParameter, PSAvoidOverwritingBuiltInCmdlets })
+          $f | Format-Table ScriptName, Line, RuleName, Message -AutoSize -Wrap
+          if ($f.Count) { throw "$($f.Count) findings" }
+      - name: Generated scripts: parse, analyzer, harness (dry run / rehearsal / live), undo
+        run: npm run check:ps

@@ -1,0 +1,53 @@
+const { JSDOM } = require('jsdom');
+const fs = require('fs');
+const path = require('path');
+const html = fs.readFileSync(path.join(__dirname, '..', '..', 'dist', 'index.html'), 'utf8');
+const errors = [];
+const B64 = Buffer.from('00112233445566778899aabbccddeeff', 'hex').toString('base64');
+const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.test/',
+  beforeParse(w) { w.TextEncoder = TextEncoder; w.addEventListener('error', (e) => errors.push(e.message));
+    // a v2 saved client: must pick up the new fields
+    w.localStorage.setItem('adgen.clients.v2', JSON.stringify({ current: 'c1', clients: { c1: { settings: { clientName: 'Old v2 client' }, csv: {}, tab: 'users', runs: [] } } })); } });
+const d = dom.window.document;
+const fire = (el, type) => el.dispatchEvent(new dom.window.Event(type, { bubbles: true }));
+const setSel = (id, v) => { const el = d.getElementById(id); el.value = v; fire(el, 'change'); };
+const setTxt = (id, v) => { const el = d.getElementById(id); el.value = v; fire(el, 'input'); };
+const shown = (k) => !d.querySelector('[data-w="' + k + '"]').hidden;
+const fakeFile = (id, name, text) => { const el = d.getElementById(id); Object.defineProperty(el, 'files', { configurable: true, value: [{ name, text: async () => text }] }); fire(el, 'change'); };
+const out = (k, v) => console.log(k.padEnd(24), v);
+const wait = () => new Promise((r) => setTimeout(r, 50));
+(async () => {
+  await wait();
+  out('errors at load', JSON.stringify(errors));
+  out('v2 client upgraded', d.getElementById('set-tenantMode').value + ' / ' + d.getElementById('set-syncTool').value + ' / ' + d.getElementById('set-pcJoin').value);
+  d.getElementById('sampleBtn').click(); await wait();
+  out('sample check', d.getElementById('checkTitle').textContent);
+  setSel('set-tenantMode', 'shared');
+  setTxt('set-tenantId', '11111111-2222-3333-4444-555555555555');
+  out('shared + Connect', d.getElementById('checkTitle').textContent + ' | ' + (d.body.textContent.match(/one active Entra Connect[^.]*/) || [''])[0]);
+  setSel('set-syncTool', 'cloudSync');
+  out('shared + Cloud Sync', d.getElementById('checkTitle').textContent);
+  out('federationPlan shown', shown('federationPlan'));
+  fakeFile('set-_tenantDomainsFile', 'tenant-domains.csv', '"Domain","AuthenticationType","IsVerified","IsDefault","SupportedServices","FederationIssuerUri","FederationSignInUri","FederationDisplayName"\n"client.com","Federated","True","True","Email","x","https://sts.client.com/adfs/ls/","ADFS"\n"group.onmicrosoft.com","Managed","True","False","",,,');
+  await wait();
+  out('cloudDomains', JSON.stringify(d.getElementById('set-cloudDomains').value));
+  out('federationPlan shown', shown('federationPlan'));
+  out('status', d.getElementById('status').textContent);
+  setSel('set-cloudMatch', 'hard');
+  // users import
+  out('import row on users', !d.getElementById('tenantUsersRow').hidden);
+  fakeFile('tenantUsersFile', 'tenant-users.csv', `"UserPrincipalName","Mail","ProxyAddresses","AccountSource","OnPremisesImmutableId"\n"jane.smith@client.com","jane.smith@client.com","SMTP:jane.smith@client.com","Synced from old.local","${B64}"\n"tom.brown@client.com","","","Cloud only",""`);
+  await wait();
+  out('status', d.getElementById('status').textContent);
+  out('users header', d.getElementById('csvIn').value.split('\n')[0]);
+  out('check', d.getElementById('checkTitle').textContent);
+  out('steps', Array.from(d.querySelectorAll('#steps .n')).map((n) => n.textContent).join(' '));
+  out('has 09b', !!d.querySelector('#steps button[data-f="09b-Match-Cloud-Users.ps1"]'));
+  setSel('set-pcJoin', 'hybrid');
+  out('hybrid + Cloud Sync', d.getElementById('checkTitle').textContent);
+  setSel('set-pcJoin', 'entra');
+  out('entra', d.getElementById('checkTitle').textContent);
+  setSel('set-tenantMode', 'none');
+  out('no tenant fields hidden', ['tenantDomain', 'syncTool', 'cloudDomains', 'cloudMatch'].map((k) => k + '=' + !shown(k)).join(' '));
+  out('errors at end', JSON.stringify(errors));
+})();
